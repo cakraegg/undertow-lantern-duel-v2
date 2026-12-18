@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Undertow — The Lantern Duel</title>
+<meta name="description" content="A tug-of-war card duel across three lantern lanes. Every round the tide turns: one suit pulls rank+2, its opposite drowns.">
+<style>
+  :root{
+    --sea:#06222e; --sea2:#0a3444; --panel:#0d3d50; --panel2:#11485e;
+    --ink:#f4ead2; --muted:#b9cfd4; --amber:#ffb347; --amber2:#ff8a3d;
+    --ember:#ff7a59; --tide:#4fc3e8; --stone:#c9b458; --wind:#8fe3b0; --lantern:#ffd97a;
+    --line:rgba(244,234,210,.18); --good:#8fe3b0; --bad:#ff9a8a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:Georgia,'Iowan Old Style','Times New Roman',serif;
+    background:
+      radial-gradient(1100px 500px at 50% -10%, #155a74 0%, transparent 60%),
+      radial-gradient(700px 380px at 85% 110%, #0e4a5e 0%, transparent 60%),
+      linear-gradient(180deg,var(--sea2),var(--sea) 70%);
+    color:var(--ink); min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:14px 18px 18px}
+  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  h1{font-size:30px;margin:0;letter-spacing:.14em;font-weight:700}
+  h1 .sub{display:block;font-size:13px;letter-spacing:.34em;color:var(--amber);text-transform:uppercase;margin-top:2px}
+  .scoreboard{margin-left:auto;display:flex;gap:10px;align-items:stretch}
+  .score{background:rgba(6,34,46,.72);border:1px solid var(--line);border-radius:12px;padding:7px 16px;text-align:center;min-width:118px}
+  .score .who{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+  .score .pts{font-size:30px;line-height:1.05;color:var(--amber)}
+  .score.you .pts{color:var(--good)}
+  .tidebar{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;
+    background:rgba(6,34,46,.72);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+  .tidebox{display:flex;align-items:center;gap:9px;font-size:16px}
+  .tidebox b{letter-spacing:.06em}
+  .chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 12px 4px;
+    border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:15px}
+  .chip.up{border-color:var(--amber);color:var(--amber)}
+  .chip.down{color:var(--muted)}
+  .round{margin-left:auto;color:var(--muted);font-size:15px}
+  .round b{color:var(--ink)}
+  .banner{margin-top:10px;text-align:center;font-size:19px;min-height:26px;color:var(--ink)}
+  .banner .reason{color:var(--amber);font-style:italic}
+  .airow{display:flex;align-items:center;gap:14px;margin-top:4px}
+  .airow .label{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--muted);width:150px}
+  .backs{display:flex;gap:7px}
+  .back{width:44px;height:62px;border-radius:8px;border:1px solid rgba(255,179,71,.55);
+    background:repeating-linear-gradient(45deg,#123f52 0 6px,#0c3142 6px 12px);
+    display:flex;align-items:center;justify-content:center;color:var(--amber);font-size:20px}
+  .deckinfo{margin-left:auto;color:var(--muted);font-size:15px;text-align:right}
+  .lanes{margin-top:10px;display:flex;flex-direction:column;gap:10px}
+  .lane{position:relative;display:grid;grid-template-columns:86px 1fr 86px;align-items:center;gap:8px;
+    background:linear-gradient(180deg,rgba(17,72,94,.85),rgba(10,52,68,.9));
+    border:1px solid var(--line);border-radius:16px;padding:10px 12px;cursor:pointer;text-align:left;color:var(--ink);font:inherit;width:100%}
+  .lane:hover{border-color:rgba(255,179,71,.6)}
+  .lane.locked{cursor:default;opacity:.96}
+  .lane.target{border-color:var(--amber);box-shadow:0 0 0 2px rgba(255,179,71,.35),0 0 22px rgba(255,179,71,.18)}
+  .lane:focus-visible,.card:focus-visible,button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+  .lanternbox{text-align:center}
+  .lantern{width:52px;height:64px;margin:0 auto;filter:grayscale(.85) brightness(.75);transition:filter .4s}
+  .lantern.lit{filter:none;drop-shadow:0 0 14px rgba(255,179,71,.95)}
+  .lanternbox .cap{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-top:2px}
+  .railwrap{position:relative;height:66px}
+  .lanename{position:absolute;left:0;top:-2px;font-size:12px;letter-spacing:.26em;text-transform:uppercase;color:var(--muted)}
+  .lastcard{position:absolute;right:0;top:-4px;font-size:13px;color:var(--muted)}
+  .rail{position:absolute;left:8px;right:8px;top:40px;height:6px;border-radius:3px;
+    background:linear-gradient(90deg,#7a4a2b,#c98d4e 50%,#7a4a2b)}
+  .dot{position:absolute;top:37px;width:12px;height:12px;margin-left:-6px;border-radius:50%;
+    background:#0a3444;border:2px solid rgba(244,234,210,.45)}
+  .dot.centre{border-color:var(--amber);background:var(--amber)}
+  .marker{position:absolute;top:16px;width:34px;height:34px;margin-left:-17px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#ffe9b8,var(--amber) 55%,var(--amber2));
+    border:2px solid #fff2d8;box-shadow:0 3px 12px rgba(0,0,0,.5),0 0 16px rgba(255,179,71,.55);
+    display:flex;align-items:center;justify-content:center;font-size:17px;color:#5b3405;
+    transition:left .55s ease;z-index:2}
+  .pulltag{position:absolute;top:52px;transform:translateX(-50%);background:var(--amber);color:#40260a;
+    font-weight:700;border-radius:999px;padding:1px 10px;font-size:14px;white-space:nowrap}
+  .hand{display:flex;gap:12px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+  .card{width:112px;height:148px;border-radius:14px;border:2px solid rgba(244,234,210,.35);
+    background:linear-gradient(165deg,#fdf6df,#f0dfba);color:#26343a;cursor:pointer;font:inherit;
+    padding:9px 10px;display:flex;flex-direction:column;align-items:center;position:relative;
+    transition:transform .18s ease,box-shadow .18s ease;box-shadow:0 8px 18px rgba(0,0,0,.4)}
+  .card:hover{transform:translateY(-6px)}
+  .card.selected{transform:translateY(-16px);border-color:var(--amber2);box-shadow:0 16px 26px rgba(0,0,0,.5),0 0 0 3px rgba(255,179,71,.5)}
+  .card .rank{position:absolute;left:10px;top:6px;font-size:26px;font-weight:700}
+  .card .icon{margin-top:22px;height:56px;display:flex;align-items:center}
+  .card .suitname{font-size:17px;letter-spacing:.14em;text-transform:uppercase;margin-top:4px}
+  .card .pull{margin-top:auto;font-size:14px;border-radius:999px;padding:2px 10px;background:#26343a;color:#fdf6df}
+  .card .pull.up{background:#b45a12}
+  .card .pull.down{background:#6b7a80}
+  .card[data-suit="ember"]{color:#8f2f16}.card[data-suit="tide"]{color:#0d5a7a}
+  .card[data-suit="stone"]{color:#6d5c10}.card[data-suit="wind"]{color:#1d6b3c}
+  .card[data-suit="lantern"]{color:#8a5a08;background:linear-gradient(165deg,#fff3cf,#ffd97a)}
+  .suitpicker{display:none;justify-content:center;gap:9px;margin-top:12px;align-items:center;flex-wrap:wrap}
+  .suitpicker.show{display:flex}
+  .controls{display:flex;gap:9px;justify-content:center;margin-top:10px;flex-wrap:wrap;align-items:center}
+  button.btn{background:rgba(6,34,46,.8);color:var(--ink);border:1px solid var(--line);border-radius:999px;
+    padding:9px 18px;font:inherit;font-size:15px;cursor:pointer;min-height:44px}
+  button.btn:hover{border-color:var(--amber)}
+  button.btn.primary{background:var(--amber);color:#40260a;border-color:var(--amber);font-weight:700}
+  button.btn[aria-pressed="true"]{background:var(--amber);color:#40260a;font-weight:700}
+  .seedline{text-align:center;color:var(--muted);font-size:14px;margin-top:9px}
+  .log{max-width:760px;margin:10px auto 0;color:var(--muted);font-size:14px;text-align:center;min-height:20px}
+  .overlay{position:fixed;inset:0;background:rgba(3,20,28,.78);display:none;align-items:center;justify-content:center;z-index:10;padding:18px}
+  .overlay.show{display:flex}
+  .panel{background:linear-gradient(180deg,#0f4359,#0a3244);border:1px solid rgba(255,179,71,.5);border-radius:20px;
+    max-width:760px;width:100%;padding:28px 34px;box-shadow:0 24px 60px rgba(0,0,0,.6);text-align:center;max-height:92vh;overflow:auto}
+  .panel h2{margin:0 0 6px;font-size:38px;letter-spacing:.12em}
+  .panel .tag{color:var(--amber);letter-spacing:.3em;text-transform:uppercase;font-size:12px}
+  .panel p{font-size:17px;line-height:1.55;color:var(--ink)}
+  .steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin:18px 0;text-align:left}
+  .step{background:rgba(6,34,46,.65);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .step .n{font-size:26px;color:var(--amber)}
+  .step h3{margin:6px 0;font-size:17px}
+  .step p{font-size:14.5px;color:var(--muted);margin:0}
+  .finalscore{font-size:24px;margin:10px 0}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media (max-width:720px){
+    h1{font-size:24px}.card{width:96px;height:138px}.lane{grid-template-columns:58px 1fr 58px}
+    .lantern{width:38px;height:48px}.steps{grid-template-columns:1fr}.score{min-width:92px}
+    .airow .label{width:auto}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .marker,.card,.lantern{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>UNDERTOW<span class="sub">The Lantern Duel</span></h1>
+    <div class="scoreboard" aria-label="Score">
+      <div class="score"><div class="who">Far Shore · AI</div><div class="pts" id="scoreAi">0</div></div>
+      <div class="score you"><div class="who">Your Shore</div><div class="pts" id="scoreYou">0</div></div>
+    </div>
+  </header>
+
+  <div class="tidebar" id="tidebar"></div>
+  <div class="banner" id="banner" aria-live="polite"></div>
+
+  <div class="airow">
+    <div class="label">Keeper of the<br>Far Shore</div>
+    <div class="backs" id="aiHand" aria-label="Opponent hand, face down"></div>
+    <div class="deckinfo" id="deckInfo"></div>
+  </div>
+
+  <main class="lanes" id="lanes" aria-label="Three lantern lanes"></main>
+
+  <div class="suitpicker" id="suitPicker" aria-label="Choose the Lantern suit"></div>
+  <div class="hand" id="hand" aria-label="Your hand"></div>
+
+  <div class="controls">
+    <button class="btn" id="diffCasual" aria-pressed="false">Casual</button>
+    <button class="btn" id="diffSkilled" aria-pressed="true">Skilled</button>
+    <button class="btn" id="diffMaster" aria-pressed="false">Master</button>
+    <button class="btn" id="howBtn">How to play</button>
+    <button class="btn" id="newBtn">New match</button>
+    <button class="btn" id="dailyBtn">Daily seed</button>
+  </div>
+  <div class="seedline" id="seedLine"></div>
+  <div class="log" id="logLine"></div>
+</div>
+
+<div class="overlay" id="titleOverlay" role="dialog" aria-modal="true" aria-labelledby="titleH">
+  <div class="panel">
+    <div class="tag">A tug-of-war card duel</div>
+    <h2 id="titleH">UNDERTOW</h2>
+    <p>Three lantern lanes. One rope each. Play a card onto a lane to drag its
+    marker toward your shore — light a lantern for <b>2 points</b>, or lean an open
+    lane your way for <b>1</b>. But every round the tide turns: one suit pulls
+    <b>rank + 2</b> while its opposite is <b>drowned</b> and pulls only 1.</p>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Pick a card, pick a lane</h3>
+        <p>Every card is always legal. The choice is where, when, and how hard to pull.</p></div>
+      <div class="step"><div class="n">2</div><h3>Ride the tide</h3>
+        <p>The tide suit pulls rank + 2; the drowned suit pulls 1. Next round's tide is shown openly.</p></div>
+      <div class="step"><div class="n">3</div><h3>Light the lanterns</h3>
+        <p>Drag a marker all the way home to lock the lane. Overshoot is wasted — finish gently.</p></div>
+    </div>
+    <button class="btn primary" id="startBtn">Start the duel</button>
+    <button class="btn" id="titleHowBtn">How to play</button>
+  </div>
+</div>
+
+<div class="overlay" id="howOverlay" role="dialog" aria-modal="true" aria-labelledby="howH">
+  <div class="panel">
+    <div class="tag">How to play</div>
+    <h2 id="howH" style="font-size:30px">The Lantern Duel</h2>
+    <p style="text-align:left">You and the Keeper alternate playing one card onto any open lane,
+    4 turns each per round, 3 rounds. Suits: <b>Ember</b>, <b>Tide</b>, <b>Stone</b>, <b>Wind</b> (ranks 1–5),
+    plus <b>Lantern</b> wilds (rank 3, choose the suit as you play). Each round one suit is the
+    <b>tide</b> (pulls rank + 2) and its opposite — Ember↔Tide, Stone↔Wind — is <b>drowned</b> (pulls 1).
+    Other suits pull their rank. Next round's tide is always shown, so save the right cards.</p>
+    <p style="text-align:left">A marker dragged to your lantern lights it: <b>2 points</b> and the lane locks.
+    Open lanes score <b>1 point</b> for the side they lean to. Ties break on lanterns lit, then total rope.
+    Keys: <b>1–5</b> pick a card, <b>Tab + Enter</b> plays it on a lane, <b>Esc</b> cancels.</p>
+    <button class="btn primary" id="howCloseBtn">Back to the duel</button>
+  </div>
+</div>
+
+<div class="overlay" id="endOverlay" role="dialog" aria-modal="true" aria-labelledby="endH">
+  <div class="panel">
+    <div class="tag" id="endTag">The tide settles</div>
+    <h2 id="endH">Victory</h2>
+    <div class="finalscore" id="endScore"></div>
+    <p id="endDetail"></p>
+    <div class="controls">
+      <button class="btn primary" id="rematchBtn">Rematch · same seed</button>
+      <button class="btn" id="freshBtn">New seed</button>
+      <button class="btn" id="endHowBtn">How to play</button>
+    </div>
+  </div>
+</div>
+
+<div class="sr" aria-live="polite" id="liveRegion"></div>
+<script src="src/logic.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
